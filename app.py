@@ -756,7 +756,13 @@ def mech_action(jid, action):
     return redirect(url_for("mech_home"))
 
 
-# ---------------------------------------------------------------- operations dashboard
+# ---------------------------------------------------------------- admin dashboard (formerly "ops"; old /ops links still work)
+@app.route("/ops")
+@app.route("/ops/<path:rest>")
+def ops_old(rest=""):
+    return redirect(url_for("ops"))
+
+
 def ops_required(f):
     @wraps(f)
     def w(*a, **k):
@@ -766,7 +772,7 @@ def ops_required(f):
     return w
 
 
-@app.route("/ops/login", methods=["GET", "POST"])
+@app.route("/admin/login", methods=["GET", "POST"])
 def ops_login():
     if request.method == "POST":
         if secrets.compare_digest(request.form.get("password", ""), OPS_PASSWORD):
@@ -776,13 +782,13 @@ def ops_login():
     return render_template("ops_login.html", demo=os.environ.get("OPS_PASSWORD") is None)
 
 
-@app.route("/ops/logout", methods=["POST"])
+@app.route("/admin/logout", methods=["POST"])
 def ops_logout():
     session.pop("ops", None)
     return redirect(url_for("home"))
 
 
-@app.route("/ops")
+@app.route("/admin")
 @ops_required
 def ops():
     for j in q("SELECT * FROM jobs WHERE status NOT IN ('done','cancelled')"):
@@ -808,7 +814,7 @@ def ops():
                            autopilot=setting("autopilot") == "1", money=money)
 
 
-@app.route("/ops/job/<int:jid>", methods=["POST"])
+@app.route("/admin/job/<int:jid>", methods=["POST"])
 @ops_required
 def ops_job(jid):
     j = q("SELECT * FROM jobs WHERE id=?", (jid,), one=True) or abort(404)
@@ -823,7 +829,7 @@ def ops_job(jid):
     return redirect(url_for("ops"))
 
 
-@app.route("/ops/mechanic", methods=["POST"])
+@app.route("/admin/mechanic", methods=["POST"])
 @ops_required
 def ops_mechanic():
     f = request.form
@@ -847,7 +853,7 @@ def ops_mechanic():
     return redirect(url_for("ops") + "#mechanics")
 
 
-@app.route("/ops/autopilot", methods=["POST"])
+@app.route("/admin/autopilot", methods=["POST"])
 @ops_required
 def ops_autopilot():
     ex("INSERT OR REPLACE INTO settings VALUES ('autopilot', ?)", ("0" if setting("autopilot") == "1" else "1",))

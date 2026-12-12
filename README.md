@@ -27,7 +27,7 @@ mechanic is sent. This is a demo: no real payments are taken and the mechanics a
   - a job accepted by hand never moves by itself: the mechanic taps I've arrived, Start repair, then **Service done** (with the parts cost);
   - see their 85% earnings for the week.
   - Demo logins are 01700000001 to 01700000012, PIN 1234.
-- **Operations** (`/ops`):
+- **Admin** (`/admin`):
   - live jobs, with manual assign and cancel;
   - KPIs from the plan: average rating, arrival time, % reached within 30 minutes, labour billed, the 85% payout, and commission after promos;
   - add, verify or take mechanics offline;
@@ -37,14 +37,14 @@ mechanic is sent. This is a demo: no real payments are taken and the mechanics a
 
 ```
 pip install -r requirements.txt
-python app.py            # http://127.0.0.1:5050, ops password: mechmate-ops
+python app.py            # http://127.0.0.1:5050, admin password: mechmate-ops
 ```
 
 ## Deploy (Render)
 
 `render.yaml` sets up a free Python web service:
 - it runs `gunicorn` with a `/healthz` health check;
-- it generates `SECRET_KEY` and `OPS_PASSWORD` itself; the ops password can be read in Render under Environment.
+- it generates `SECRET_KEY` and `OPS_PASSWORD` itself; the admin password can be read in Render under Environment.
 
 Set `MECHMATE_WHATSAPP` (for example `8801XXXXXXXXX`) to show a "Book on WhatsApp" button.
 

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Operations · Mechmate{% endblock %}
+{% block title %}Admin · Mechmate{% endblock %}
 {% block bodyclass %}wide{% endblock %}
 {% block body %}
 <section class="wrap">
   <div class="job-head">
-    <div><div class="eyebrow">Operations dashboard</div><h1>Mechmate today</h1></div>
+    <div><div class="eyebrow">Admin dashboard</div><h1>Mechmate today</h1></div>
     <div class="row-btns">
       <form method="post" action="{{ url_for('ops_autopilot') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <button class="btn {{ '' if autopilot else 'ghost' }}" title="When on, demo jobs move along by themselves if no mechanic is logged in">Demo autopilot: {{ 'On' if autopilot else 'Off' }}</button></form>
