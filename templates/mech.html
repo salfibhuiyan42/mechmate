@@ -19,6 +19,26 @@
     <div><b>{{ m.jobs_done }}</b><span>jobs done</span></div>
   </div>
 
+  {% if not current %}
+  <h2>New requests {% if offers %}<span class="pill searching">{{ offers|length }} waiting</span>{% endif %}</h2>
+  {% for km, left, j in offers %}
+  <div class="card jobcard offer">
+    <div class="job-head"><div>
+      <span class="pill searching">Needs a mechanic · <b class="cd" data-left="{{ left }}">{{ left }}</b>s left</span>
+      <h3>{{ SVC[j.service][1] }} · {{ 'Motorcycle' if j.vehicle == 'bike' else 'Car' }}</h3>
+      <p class="muted">{{ j.area }}{% if j.landmark %}, {{ j.landmark }}{% endif %} · <b>{{ km }} km</b> from you · about {{ (4 + km / 18 * 60)|round|int }} min</p></div>
+      <div class="pay"><b>{{ money(j).mechanic|taka }}</b><span>your 85%</span><small class="muted">Customer pays {{ money(j).customer|taka }} by {{ j.pay_method }}</small></div>
+    </div>
+    <div class="row-btns">
+      <form method="post" action="{{ url_for('mech_request', jid=j.id, action='accept') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn lg">Accept job</button></form>
+      <form method="post" action="{{ url_for('mech_request', jid=j.id, action='skip') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost">Skip</button></form>
+    </div>
+  </div>
+  {% else %}
+  <div class="card"><p class="muted">{% if not m.verified %}Your account is waiting for verification. Jobs appear here once Mechmate has checked your ID.{% elif not m.online %}You are offline. Go online to see new requests.{% else %}No requests right now. New ones appear here the moment a customer books; the first mechanic to accept gets the job. If nobody accepts within {{ OPEN_SECONDS }} seconds, Mechmate gives it to the nearest free mechanic.{% endif %}</p></div>
+  {% endfor %}
+  {% endif %}
+
   <h2>Current job</h2>
   {% for j in current %}
   <div class="card jobcard">
@@ -40,12 +60,12 @@
       <form class="finish" method="post" action="{{ url_for('mech_action', jid=j.id, action='finish') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <label class="f">Parts cost (৳) <input name="parts" type="number" min="0" value="0"></label>
         <label class="f">Parts used <input name="parts_note" placeholder="e.g. new tube" maxlength="120"></label>
-        <button class="btn">Finish and send receipt</button></form>
+        <button class="btn lg">✅ Service done</button></form>
       {% endif %}
     </div>
   </div>
   {% else %}
-  <div class="card"><p class="muted">{{ 'No job right now. Stay online and new jobs nearby will appear here.' if m.online else 'You are offline. Go online to get jobs.' }}</p></div>
+  <div class="card"><p class="muted">No current job. Accept a request above to start one.</p></div>
   {% endfor %}
 
   <h2>Recent jobs</h2>
@@ -55,4 +75,20 @@
     {% else %}<tr><td colspan="5" class="muted">No completed jobs yet.</td></tr>{% endfor %}</tbody></table></div>
 </section>
 {% endblock %}
-{% block scripts %}<script>setTimeout(function () { if (!document.querySelector('input:focus')) location.reload(); }, 15000);</script>{% endblock %}
+{% block scripts %}<script>
+(function () {
+  // countdowns on open requests
+  setInterval(function () {
+    document.querySelectorAll('.cd').forEach(function (e) { var n = Math.max(0, (+e.dataset.left) - 1); e.dataset.left = n; e.textContent = n; });
+  }, 1000);
+  // reload when a new request arrives, one is taken, or my job changes
+  var key = null;
+  function poll() {
+    fetch('{{ url_for("mech_feed") }}', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      if (key === null) key = d.key;
+      else if (d.key !== key && !document.querySelector('input:focus')) location.reload();
+    }).catch(function () {});
+  }
+  poll(); setInterval(poll, 3000);
+})();
+</script>{% endblock %}

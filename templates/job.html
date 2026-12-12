@@ -30,7 +30,10 @@
         {% if j.status not in ('done', 'cancelled') %}<a class="btn sm" href="tel:{{ v.mechanic.phone }}">Call mechanic</a>{% endif %}
       </div>
       {% elif j.status == 'cancelled' %}<p>This request was cancelled. No charge.</p><a class="btn" href="{{ url_for('book') }}">Book again</a>
-      {% else %}<div class="spinner"></div><p>Finding the nearest free mechanic…</p>{% endif %}
+      {% else %}<div class="spinner"></div>
+      <div><p><b>Your request has gone to every free mechanic nearby.</b><br>The first one to accept is on the way.</p>
+        {% if v.open_left %}<p class="muted small">If nobody accepts in <b class="cd" data-left="{{ v.open_left }}">{{ v.open_left }}</b> seconds, we send the nearest free mechanic automatically.</p>
+        {% else %}<p class="muted small">All nearby mechanics are busy. We'll send the next one who becomes free.</p>{% endif %}</div>{% endif %}
     </div>
 
     <div class="card receipt">
@@ -78,6 +81,9 @@
 <script>
 (function () {
   var box = document.querySelector('.job'), last = box.dataset.key;
+  setInterval(function () {
+    document.querySelectorAll('.cd').forEach(function (e) { var n = Math.max(0, (+e.dataset.left) - 1); e.dataset.left = n; e.textContent = n; });
+  }, 1000);
   setInterval(function () {
     fetch('/api/job/' + box.dataset.code).then(function (r) { return r.json(); }).then(function (d) {
       var key = d.status + '|' + (d.mechanic ? d.mechanic.name : '');

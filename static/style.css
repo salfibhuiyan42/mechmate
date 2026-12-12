@@ -155,6 +155,9 @@ textarea { margin-bottom: 10px; }
 .row-btns form { margin: 0; }
 .jobcard .pay { text-align: right; } .jobcard .pay b { display: block; font-size: 24px; color: var(--g); } .jobcard .pay span, .jobcard .pay small { display: block; font-size: 12.5px; }
 .jobcard h3 { margin-top: 8px; }
+.jobcard.offer { border: 2px solid #F2C94C; background: #FFFCF0; animation: offerIn .4s ease-out; }
+@keyframes offerIn { from { transform: translateY(-6px); opacity: 0; } }
+.cd { font-variant-numeric: tabular-nums; }
 .finish { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; width: 100%; }
 .finish .f { margin-bottom: 0; min-width: 140px; }
 .tscroll { overflow-x: auto; -webkit-overflow-scrolling: touch; background: #fff; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 14px; }

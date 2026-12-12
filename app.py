@@ -344,16 +344,56 @@ def dispatch(job_id):
     return m
 
 
+OPEN_SECONDS = 60     # a new request is shown to every free mechanic for this long before it is auto-assigned
+
+
+def open_left(j):
+    """Seconds left for mechanics to accept an open request by hand."""
+    return max(0, OPEN_SECONDS - int((now() - parse(j["created_at"])).total_seconds()))
+
+
+def open_requests(m):
+    """Open requests this mechanic can accept: every request still waiting, nearest first."""
+    if not (m["verified"] and m["online"]):
+        return []
+    if q("SELECT 1 FROM jobs WHERE mechanic_id=? AND status IN ('assigned','on_the_way','arrived','working')", (m["id"],), one=True):
+        return []
+    out = []
+    for j in q("SELECT * FROM jobs WHERE status='searching' AND mechanic_id IS NULL ORDER BY id"):
+        j = autopilot(j)
+        if j["status"] != "searching" or str(m["id"]) in j["declined"].split(",") or j["vehicle"] not in m["vehicles"].split(","):
+            continue
+        out.append((round(km_between((j["lat"], j["lng"]), (m["lat"], m["lng"])), 1), open_left(j), j))
+    return sorted(out, key=lambda x: x[0])
+
+
+def take_job(job_id, m):
+    """A mechanic accepts an open request. Only the first to tap Accept gets it."""
+    j = q("SELECT * FROM jobs WHERE id=?", (job_id,), one=True)
+    if not j:
+        return False
+    km = km_between((j["lat"], j["lng"]), (m["lat"], m["lng"]))
+    t = iso(now())
+    cur = db().execute("""UPDATE jobs SET status='on_the_way', mechanic_id=?, assigned_at=?, accepted_at=?, eta_min=?, km=?, manual=1
+                          WHERE id=? AND status='searching' AND mechanic_id IS NULL""",
+                       (m["id"], t, t, eta_minutes(km), round(km, 1), job_id))
+    db().commit()
+    return cur.rowcount == 1
+
+
 def autopilot(j):
-    """Demo mode: when nobody is logged in as the mechanic, move the job along by itself."""
+    """Keeps jobs moving. An open request nobody accepts within a minute goes to the nearest free mechanic;
+    in demo mode, a job nobody is handling by hand then moves along by itself."""
+    if j["status"] == "searching":
+        if open_left(j) > 0:
+            return j
+        if dispatch(j["id"]) is None:          # still nobody free: keep searching
+            return q("SELECT * FROM jobs WHERE id=?", (j["id"],), one=True)
+        j = q("SELECT * FROM jobs WHERE id=?", (j["id"],), one=True)
     if setting("autopilot") != "1" or j["manual"] or j["status"] in ("done", "cancelled"):
         return j
     t = now()
     created = parse(j["created_at"])
-    if j["status"] == "searching":
-        if dispatch(j["id"]) is None:
-            return q("SELECT * FROM jobs WHERE id=?", (j["id"],), one=True)
-        j = q("SELECT * FROM jobs WHERE id=?", (j["id"],), one=True)
     steps = [("on_the_way", "accepted_at", 12), ("arrived", "arrived_at", 50), ("working", "started_at", 60), ("done", "done_at", 100)]
     base = parse(j["assigned_at"]) or created
     for status, col, sec in steps:
@@ -367,7 +407,8 @@ def autopilot(j):
 
 def finish(job_id):
     j = q("SELECT * FROM jobs WHERE id=?", (job_id,), one=True)
-    ex("UPDATE mechanics SET jobs_done = jobs_done + 1 WHERE id=?", (j["mechanic_id"],))
+    # the mechanic is now where the job was, so the next nearest mechanic is someone else
+    ex("UPDATE mechanics SET jobs_done = jobs_done + 1, lat=?, lng=? WHERE id=?", (j["lat"], j["lng"], j["mechanic_id"]))
     if j["pass_id"]:
         ex("UPDATE passes SET free_left = MAX(0, free_left - 1) WHERE id=?", (j["pass_id"],))
     if j["discount_note"] == "Referral credit applied":
@@ -391,6 +432,7 @@ def job_view(j):
     return {"code": j["code"], "status": j["status"], "label": STATUS_LABEL[j["status"]], "step": FLOW.index(j["status"]) if j["status"] in FLOW else -1,
             "mechanic": {"name": m["name"], "rating": rating, "jobs": m["jobs_done"], "phone": m["phone"]} if m else None,
             "eta": j["eta_min"], "assigned_at": j["assigned_at"], "money": money(j),
+            "open_left": open_left(j) if j["status"] == "searching" else 0,
             "warranty_until": iso(done + timedelta(days=7)) if done else None}
 
 
@@ -434,7 +476,7 @@ def book():
              (code, iso(now()), name, phone, f["vehicle"], f["service"], f["area"], (f.get("landmark") or "")[:120], point[0], point[1],
               qt["km"], qt["labour"], qt["travel"], qt["night"], qt["discount"], qt["note"] if qt["discount"] else None,
               f.get("pay") if f.get("pay") in ("Cash", "bKash", "Nagad", "Bangla QR") else "Cash", qt["pass_id"], code_in or None))
-    dispatch(jid)
+    # the request now shows to every free mechanic; if nobody accepts within OPEN_SECONDS it is auto-assigned
     if me:
         ex("UPDATE customers SET saved_vehicle=?, saved_area=? WHERE phone=?", (f["vehicle"], f["area"], phone))
     session.setdefault("my_jobs", [])
@@ -645,7 +687,44 @@ def mech_home():
     week_start = (now() - timedelta(days=(now().weekday() + 1) % 7)).replace(hour=0, minute=0, second=0)   # weeks run to Sunday payday
     week = [j for j in q("SELECT * FROM jobs WHERE mechanic_id=? AND status='done'", (m["id"],)) if parse(j["done_at"]) >= week_start]
     earn = sum(money(j)["mechanic"] for j in week)
-    return render_template("mech.html", m=m, current=current, history=history, week=len(week), earn=earn, money=money, SVC=SVC)
+    offers = [] if current else open_requests(m)
+    return render_template("mech.html", m=m, current=current, history=history, week=len(week), earn=earn, money=money, SVC=SVC,
+                           offers=offers, OPEN_SECONDS=OPEN_SECONDS)
+
+
+@app.route("/mechanic/feed")
+@mech_required
+def mech_feed():
+    """Small poll for the mechanic page: it reloads when the set of open requests or its own job changes."""
+    m = q("SELECT * FROM mechanics WHERE id=?", (session["mech_id"],), one=True)
+    mine = q("SELECT id, status FROM jobs WHERE mechanic_id=? AND status IN ('assigned','on_the_way','arrived','working')", (m["id"],))
+    for j in mine:
+        autopilot(q("SELECT * FROM jobs WHERE id=?", (j["id"],), one=True))
+    mine = q("SELECT id, status FROM jobs WHERE mechanic_id=? AND status IN ('assigned','on_the_way','arrived','working')", (m["id"],))
+    offers = [] if mine else open_requests(m)
+    key = ",".join(f"{j['id']}:{j['status']}" for j in mine) + "|" + ",".join(str(j["id"]) for _, _, j in offers)
+    return jsonify({"key": key, "offers": len(offers)})
+
+
+@app.route("/mechanic/request/<int:jid>/<action>", methods=["POST"])
+@mech_required
+def mech_request(jid, action):
+    m = q("SELECT * FROM mechanics WHERE id=?", (session["mech_id"],), one=True)
+    j = q("SELECT * FROM jobs WHERE id=?", (jid,), one=True) or abort(404)
+    if action == "accept":
+        if not (m["verified"] and m["online"]):
+            flash("Go online (and be verified) to accept jobs.", "error")
+        elif q("SELECT 1 FROM jobs WHERE mechanic_id=? AND status IN ('assigned','on_the_way','arrived','working')", (m["id"],), one=True):
+            flash("Finish your current job first.", "error")
+        elif j["vehicle"] not in m["vehicles"].split(","):
+            flash("This job is for a vehicle you don't service.", "error")
+        elif take_job(jid, m):
+            flash(f"Job {j['code']} is yours. Head to {j['area']}{', ' + j['landmark'] if j['landmark'] else ''}. The customer has your name and number.", "ok")
+        else:
+            flash("Another mechanic accepted this job first.", "error")
+    elif action == "skip" and j["status"] == "searching":
+        ex("UPDATE jobs SET declined = declined || ? || ',' WHERE id=?", (str(m["id"]), jid))
+    return redirect(url_for("mech_home"))
 
 
 @app.route("/mechanic/online", methods=["POST"])
@@ -673,7 +752,7 @@ def mech_action(jid, action):
         ex(f"UPDATE jobs SET status=?, {moves[action][2]}=?, manual=1 WHERE id=?", (moves[action][1], t, jid))
         if action == "finish":
             finish(jid)
-            flash("Job complete. The customer has their receipt and 7-day warranty.", "ok")
+            flash("Service done. The customer has their receipt and 7-day warranty.", "ok")
     return redirect(url_for("mech_home"))
 
 
