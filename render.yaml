@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: mechmate
+    name: mechmatebd
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
