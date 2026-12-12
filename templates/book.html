@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Get help · Mechmate{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+{% endblock %}
+{% block body %}
+<form class="book wrap" method="post" id="bookform" autocomplete="on">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="lat" id="lat"><input type="hidden" name="lng" id="lng">
+  <div class="book-main">
+    <h1>Get help</h1>
+
+    <fieldset><legend><i>1</i> Your vehicle</legend>
+      <div class="choice two">
+        <label><input type="radio" name="vehicle" value="bike" {{ 'checked' if v != 'car' }}><span>🏍️ Motorcycle</span></label>
+        <label><input type="radio" name="vehicle" value="car" {{ 'checked' if v == 'car' }}><span>🚗 Car</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset><legend><i>2</i> What's wrong?</legend>
+      <div class="choice svc">
+        {% for code, name, bike, car, bn in SERVICES %}
+        <label data-bike="{{ bike or '' }}" data-car="{{ car or '' }}"><input type="radio" name="service" value="{{ code }}" {{ 'checked' if code == s }}>
+          <span><b>{{ name }}</b><small>{{ bn }}</small><em class="p"></em></span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <fieldset><legend><i>3</i> Where are you?</legend>
+      <div class="row">
+        <label class="f">Area
+          <select name="area" id="area">
+            {% for a, (la, lo, live) in AREAS.items() %}<option value="{{ a }}" {{ 'disabled' if not live }} {{ 'selected' if a == area }}>{{ a }}{{ '' if live else ' (from Month 9)' }}</option>{% endfor %}
+          </select></label>
+        <button type="button" class="btn ghost" id="locate">📍 Use my location</button>
+      </div>
+      <div id="map" class="map" aria-label="Map: drag the pin to where you are"></div>
+      <label class="f">Landmark <input name="landmark" placeholder="e.g. Mirpur 10 roundabout, near the petrol pump" maxlength="120"></label>
+    </fieldset>
+
+    <fieldset><legend><i>4</i> Your details</legend>
+      {% if me %}
+      <input type="hidden" name="name" value="{{ me.name }}"><input type="hidden" name="phone" id="phone" value="{{ me.phone }}">
+      <p class="card mini">Booking as <b>{{ me.name }}</b> · {{ me.phone }}{% if me.credit %} · {{ me.credit|taka }} credit applies automatically{% endif %}</p>
+      {% else %}
+      <div class="row">
+        <label class="f">Name <input name="name" required maxlength="60" autocomplete="name"></label>
+        <label class="f">Mobile <input name="phone" id="phone" required inputmode="numeric" placeholder="01XXXXXXXXX" autocomplete="tel"></label>
+      </div>
+      <p class="muted small">No account needed. <a href="{{ url_for('login', next=url_for('book')) }}">Log in</a> to use your saved vehicle and history.</p>
+      {% endif %}
+      <div class="row">
+        <label class="f">Promo or referral code <input name="code" id="code" placeholder="MECH100" autocapitalize="characters"></label>
+        <label class="f">Pay with
+          <select name="pay"><option>Cash</option><option>bKash</option><option>Nagad</option><option>Bangla QR</option></select></label>
+      </div>
+    </fieldset>
+  </div>
+
+  <aside class="quote card" id="quote" aria-live="polite">
+    <h2>Your price</h2>
+    <div class="qbody"><p class="muted">Choose your vehicle and problem.</p></div>
+    <button class="btn lg block" type="submit" id="go">Book mechanic</button>
+    <p class="muted small">You pay the mechanic after the job. Parts, if needed, are photographed and charged at cost.</p>
+  </aside>
+</form>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+window.AREAS = {{ AREAS|tojson }};
+</script>
+<script src="{{ url_for('static', filename='book.js') }}"></script>
+{% endblock %}

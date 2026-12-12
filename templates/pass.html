@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Rider Pass · Mechmate{% endblock %}
+{% block body %}
+<section class="wrap narrow">
+  {% if p %}
+  <div class="card passcard">
+    <div class="eyebrow">Rider Pass · {{ 'Motorcycle' if p.vehicle == 'bike' else 'Car' }}</div>
+    <h1>You're covered for a year</h1>
+    <p><b>{{ p.free_left }}</b> free jump-starts or flat repairs left · no night charge</p>
+    <p class="muted">Valid until {{ p.expires_at|dt('%d %b %Y') }} for mobile {{ p.phone }}. Book with this number and the free service is applied automatically.</p>
+    <a class="btn" href="{{ url_for('book', v=p.vehicle) }}">Book a mechanic</a>
+  </div>
+  {% else %}
+  <h1>Rider Pass</h1>
+  <p class="lead">One price a year. Two free jump-starts or flat repairs, and never a night charge.</p>
+  <div class="two">
+    <div class="card plan"><h3>Motorcycle</h3><p class="big">৳{{ PASS_PRICE.bike }}<small>/year</small></p><p class="muted">Less than ৳1.40 a day</p></div>
+    <div class="card plan"><h3>Car</h3><p class="big">৳{{ PASS_PRICE.car }}<small>/year</small></p><p class="muted">Less than ৳3 a day</p></div>
+  </div>
+  <form class="card" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="row">
+      <label class="f">Name <input name="name" required maxlength="60"></label>
+      <label class="f">Mobile <input name="phone" required inputmode="numeric" placeholder="01XXXXXXXXX"></label>
+    </div>
+    <div class="row">
+      <label class="f">Vehicle <select name="vehicle"><option value="bike">Motorcycle · ৳{{ PASS_PRICE.bike }}</option><option value="car">Car · ৳{{ PASS_PRICE.car }}</option></select></label>
+      <label class="f">Pay with <select name="pay"><option>bKash</option><option>Nagad</option><option>Bangla QR</option></select></label>
+    </div>
+    <button class="btn lg">Get my Rider Pass</button>
+    <p class="muted small">Demo: no money is taken. In the live service this step opens bKash or Nagad.</p>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

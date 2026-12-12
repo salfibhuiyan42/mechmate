@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}Mechmate · Roadside help, fixed price{% endblock %}</title>
+<meta name="description" content="Mechmate sends a verified mechanic to your bike or car in Dhaka, at a price you see before you book.">
+<meta name="theme-color" content="#2F5D50">
+<link rel="icon" href="{{ url_for('static', filename='icon.png') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='icon.png') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body class="{% block bodyclass %}{% endblock %}">
+<header class="nav">
+  <a class="logo" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='logo.png') }}" alt="Mechmate"></a>
+  <input type="checkbox" id="navt" class="navt"><label for="navt" class="burger" aria-label="Menu"><span></span><span></span><span></span></label>
+  <nav>
+    <a href="{{ url_for('book') }}" class="{{ 'on' if request.endpoint == 'book' }}">Get help</a>
+    <a href="{{ url_for('track') }}" class="{{ 'on' if request.endpoint in ('track', 'job') }}">Track a job</a>
+    <a href="{{ url_for('rider_pass') }}" class="{{ 'on' if request.endpoint == 'rider_pass' }}">Rider Pass</a>
+    <a href="{{ url_for('mech_home') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('mech') }}">For mechanics</a>
+    <a href="{{ url_for('ops') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('ops') }}">Ops</a>
+    {% if me %}<a href="{{ url_for('account') }}" class="{{ 'on' if request.endpoint == 'account' }}">My account</a>
+    {% else %}<a href="{{ url_for('login') }}" class="{{ 'on' if request.endpoint in ('login', 'signup') }}">Log in</a>{% endif %}
+    <a href="{{ url_for('book') }}" class="btn sm">Book now</a>
+  </nav>
+</header>
+<main>
+  {% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}
+  <div class="flashes">{% for cat, m in msgs %}<div class="flash {{ cat }}">{{ m }}</div>{% endfor %}</div>
+  {% endif %}{% endwith %}
+  {% block body %}{% endblock %}
+</main>
+<footer class="foot">
+  <div><img src="{{ url_for('static', filename='logo.png') }}" alt="" class="flogo"></div>
+  <div>Roadside help in Uttara, Mirpur and Mohammadpur. Dhanmondi and Tejgaon from Month 9.</div>
+  <div class="demo">Demo app for MKT330 (Group 6, North South University). No real payments are taken and mechanics shown are fictional.</div>
+</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>

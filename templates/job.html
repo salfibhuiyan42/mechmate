@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Job {{ j.code }} · Mechmate{% endblock %}
+{% block body %}
+<section class="wrap job" data-code="{{ j.code }}" data-key="{{ j.status }}|{{ v.mechanic.name if v.mechanic else '' }}">
+  <div class="job-head">
+    <div><div class="eyebrow">Job {{ j.code }}{% if j.warranty_of %} · warranty redo{% endif %}</div>
+      <h1 id="label">{{ v.label }}</h1>
+      <p class="muted">{{ 'Motorcycle' if j.vehicle == 'bike' else 'Car' }} · {{ svc[1] }} · {{ j.area }}{% if j.landmark %}, {{ j.landmark }}{% endif %}</p></div>
+    {% if j.status in ('searching', 'assigned', 'on_the_way') %}
+    <form method="post" action="{{ url_for('cancel', code=j.code) }}" onsubmit="return confirm('Cancel this request? There is no charge.')">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm">Cancel request</button></form>
+    {% endif %}
+  </div>
+
+  {% if j.status != 'cancelled' %}
+  <ol class="timeline" id="timeline">
+    {% for st in ['searching', 'assigned', 'on_the_way', 'arrived', 'working', 'done'] %}
+    <li class="{{ 'done' if v.step > loop.index0 else ('now' if v.step == loop.index0 else '') }}"><span></span>{{ STATUS_LABEL[st] }}</li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+
+  <div class="two">
+    <div class="card mech" id="mech">
+      {% if v.mechanic %}
+      <div class="avatar">{{ v.mechanic.name[:1] }}</div>
+      <div><h3>{{ v.mechanic.name }}</h3>
+        <p class="muted">{{ v.mechanic.rating or 'New' }}★ · {{ v.mechanic.jobs }} jobs · ID checked</p>
+        {% if j.status in ('assigned', 'on_the_way') %}<p class="eta">Arriving in about <b>{{ v.eta }} min</b></p>{% endif %}
+        {% if j.status not in ('done', 'cancelled') %}<a class="btn sm" href="tel:{{ v.mechanic.phone }}">Call mechanic</a>{% endif %}
+      </div>
+      {% elif j.status == 'cancelled' %}<p>This request was cancelled. No charge.</p><a class="btn" href="{{ url_for('book') }}">Book again</a>
+      {% else %}<div class="spinner"></div><p>Finding the nearest free mechanic…</p>{% endif %}
+    </div>
+
+    <div class="card receipt">
+      <div class="rh"><b>MECHMATE</b><span>{{ 'Receipt' if j.status == 'done' else 'Price' }} {{ j.code }}</span></div>
+      <p class="muted small">{{ j.created_at|dt }}{% if v.mechanic %} · {{ v.mechanic.name }}{% endif %}</p>
+      <div class="rl"><span>{{ svc[1] }}</span><span>{{ j.labour|taka }}</span></div>
+      {% if j.travel %}<div class="rl"><span>Travel over 5 km ({{ j.km }} km)</span><span>{{ j.travel|taka }}</span></div>{% endif %}
+      {% if j.night %}<div class="rl"><span>Night service (10 pm–6 am)</span><span>{{ j.night|taka }}</span></div>{% endif %}
+      {% if j.discount %}<div class="rl disc"><span>{{ j.discount_note }}</span><span>−{{ j.discount|taka }}</span></div>{% endif %}
+      {% if j.parts %}<div class="rl"><span>Parts{% if j.parts_note %}: {{ j.parts_note }}{% endif %}</span><span>{{ j.parts|taka }}</span></div>{% endif %}
+      <hr><div class="rl tot"><span>{{ 'Total paid' if j.status == 'done' else 'To pay after the job' }} ({{ j.pay_method }})</span><span>{{ v.money.customer|taka }}</span></div>
+      {% if j.status == 'done' %}<p class="small muted">Warranty on labour until {{ v.warranty_until|dt('%d %b %Y') }}. Same problem again? The repair is redone free.</p>{% endif %}
+    </div>
+  </div>
+
+  {% if j.status == 'done' %}
+  <div class="two">
+    {% if not j.rating %}
+    <form class="card" method="post" action="{{ url_for('rate', code=j.code) }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <h3>How was {{ v.mechanic.name.split()[0] }}?</h3>
+      <div class="stars">{% for n in [5,4,3,2,1] %}<input type="radio" id="s{{ n }}" name="rating" value="{{ n }}" required><label for="s{{ n }}" title="{{ n }} stars">★</label>{% endfor %}</div>
+      <textarea name="review" rows="2" maxlength="300" placeholder="Anything to add? (optional)"></textarea>
+      <button class="btn">Send rating</button>
+    </form>
+    {% else %}
+    <div class="card"><h3>Thanks for your rating</h3><p class="stars-static">{{ '★' * j.rating }}{{ '☆' * (5 - j.rating) }}</p>{% if j.review %}<p class="muted">“{{ j.review }}”</p>{% endif %}</div>
+    {% endif %}
+    <div class="card">
+      <h3>Share and save ৳50</h3>
+      {% if cust %}<p>Your referral code: <code class="big">{{ cust.ref_code }}</code></p>
+      <p class="muted small">A friend saves ৳50 on their first job, and you save ৳50 on your next one.</p>{% endif %}
+      {% if warranty_ok %}
+      <form method="post" action="{{ url_for('warranty', code=j.code) }}" onsubmit="return confirm('Open a free warranty redo for this job?')">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost">Same problem again? Claim warranty</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  <p class="muted small">Keep this page's link, or note your job code <b>{{ j.code }}</b> to track it later.</p>
+</section>
+{% endblock %}
+{% block scripts %}
+{% if j.status not in ('done', 'cancelled') %}
+<script>
+(function () {
+  var box = document.querySelector('.job'), last = box.dataset.key;
+  setInterval(function () {
+    fetch('/api/job/' + box.dataset.code).then(function (r) { return r.json(); }).then(function (d) {
+      var key = d.status + '|' + (d.mechanic ? d.mechanic.name : '');
+      if (key !== last) location.reload();
+    }).catch(function () {});
+  }, 4000);
+})();
+</script>
+{% endif %}
+{% endblock %}

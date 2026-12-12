@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}My jobs · Mechmate{% endblock %}
+{% block body %}
+<section class="wrap" data-poll="1">
+  <div class="job-head">
+    <div><div class="eyebrow">{{ m.area }} · {{ 'Verified' if m.verified else 'Waiting for verification' }}</div>
+      <h1>Hi, {{ m.name.split()[0] }}</h1></div>
+    <div class="row-btns">
+      <form method="post" action="{{ url_for('mech_online') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn {{ '' if m.online else 'ghost' }}">{{ '● Online' if m.online else '○ Offline' }}</button></form>
+      <form method="post" action="{{ url_for('mech_logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm">Log out</button></form>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div><b>{{ earn|taka }}</b><span>earned this week (paid Sunday)</span></div>
+    <div><b>{{ week }}</b><span>jobs this week</span></div>
+    <div><b>{{ (m.rating_sum / m.rating_count)|round(1) if m.rating_count else '—' }}★</b><span>your rating</span></div>
+    <div><b>{{ m.jobs_done }}</b><span>jobs done</span></div>
+  </div>
+
+  <h2>Current job</h2>
+  {% for j in current %}
+  <div class="card jobcard">
+    <div class="job-head"><div><span class="pill {{ j.status }}">{{ STATUS_LABEL[j.status] }}</span>
+      <h3>{{ SVC[j.service][1] }} · {{ 'Motorcycle' if j.vehicle == 'bike' else 'Car' }}</h3>
+      <p class="muted">{{ j.name }} · <a href="tel:{{ j.phone }}">{{ j.phone }}</a> · {{ j.area }}{% if j.landmark %}, {{ j.landmark }}{% endif %} · {{ j.km }} km</p>
+      <a class="small" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination={{ j.lat }},{{ j.lng }}">Open directions in Google Maps</a></div>
+      <div class="pay"><b>{{ money(j).mechanic|taka }}</b><span>your 85%</span><small class="muted">Customer pays {{ money(j).customer|taka }} by {{ j.pay_method }}</small></div>
+    </div>
+    <div class="row-btns">
+      {% set a = {'assigned': ('accept', 'Accept job'), 'on_the_way': ('arrive', "I've arrived"), 'arrived': ('start', 'Start repair')} %}
+      {% if j.status in a %}
+      <form method="post" action="{{ url_for('mech_action', jid=j.id, action=a[j.status][0]) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn">{{ a[j.status][1] }}</button></form>
+      {% endif %}
+      {% if j.status == 'assigned' %}
+      <form method="post" action="{{ url_for('mech_action', jid=j.id, action='decline') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost">Can't go</button></form>
+      {% endif %}
+      {% if j.status == 'working' %}
+      <form class="finish" method="post" action="{{ url_for('mech_action', jid=j.id, action='finish') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <label class="f">Parts cost (৳) <input name="parts" type="number" min="0" value="0"></label>
+        <label class="f">Parts used <input name="parts_note" placeholder="e.g. new tube" maxlength="120"></label>
+        <button class="btn">Finish and send receipt</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="card"><p class="muted">{{ 'No job right now. Stay online and new jobs nearby will appear here.' if m.online else 'You are offline. Go online to get jobs.' }}</p></div>
+  {% endfor %}
+
+  <h2>Recent jobs</h2>
+  <div class="tscroll"><table class="tbl">
+    <thead><tr><th>Done</th><th>Job</th><th>Area</th><th>Your 85%</th><th>Rating</th></tr></thead>
+    <tbody>{% for j in history %}<tr><td>{{ j.done_at|dt('%d %b, %I:%M %p') }}</td><td>{{ SVC[j.service][1] }}</td><td>{{ j.area }}</td><td>{{ money(j).mechanic|taka }}</td><td>{{ ('★' * j.rating) if j.rating else '—' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No completed jobs yet.</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endblock %}
+{% block scripts %}<script>setTimeout(function () { if (!document.querySelector('input:focus')) location.reload(); }, 15000);</script>{% endblock %}

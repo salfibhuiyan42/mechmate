@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Log in · Mechmate{% endblock %}
+{% block body %}
+<section class="wrap narrow">
+  <h1>Log in</h1>
+  <form class="card" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="f">Mobile <input name="phone" required inputmode="numeric" placeholder="01XXXXXXXXX" autocomplete="username"></label>
+    <label class="f">Password <input name="password" type="password" required autocomplete="current-password"></label>
+    <button class="btn lg block">Log in</button>
+  </form>
+  <p>New to Mechmate? <a href="{{ url_for('signup', next=request.args.get('next', '')) }}">Create an account</a> · or just <a href="{{ url_for('book') }}">book without one</a>.</p>
+</section>
+{% endblock %}

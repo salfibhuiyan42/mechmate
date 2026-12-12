@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Track a job · Mechmate{% endblock %}
+{% block body %}
+<section class="wrap narrow">
+  <h1>Track a job</h1>
+  <form class="card" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="f">Job code <input name="code" required placeholder="e.g. K7M2QX9A" autocapitalize="characters" maxlength="8"></label>
+    <button class="btn">Track</button>
+  </form>
+  {% if mine %}
+  <h2>Your recent jobs on this device</h2>
+  <div class="list">
+    {% for j in mine %}
+    <a class="card row-link" href="{{ url_for('job', code=j.code) }}">
+      <span><b>{{ j.code }}</b> · {{ 'Motorcycle' if j.vehicle == 'bike' else 'Car' }}, {{ j.area }}<br><small class="muted">{{ j.created_at|dt }}</small></span>
+      <span class="pill {{ j.status }}">{{ STATUS_LABEL[j.status] }}</span></a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

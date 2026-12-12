@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Operations · Mechmate{% endblock %}
+{% block bodyclass %}wide{% endblock %}
+{% block body %}
+<section class="wrap">
+  <div class="job-head">
+    <div><div class="eyebrow">Operations dashboard</div><h1>Mechmate today</h1></div>
+    <div class="row-btns">
+      <form method="post" action="{{ url_for('ops_autopilot') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <button class="btn {{ '' if autopilot else 'ghost' }}" title="When on, demo jobs move along by themselves if no mechanic is logged in">Demo autopilot: {{ 'On' if autopilot else 'Off' }}</button></form>
+      <form method="post" action="{{ url_for('ops_logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm">Log out</button></form>
+    </div>
+  </div>
+
+  <div class="kpis six">
+    <div><b>{{ k.jobs }}</b><span>completed jobs</span></div>
+    <div><b>{{ k.live }}</b><span>live now</span></div>
+    <div><b>{{ k.online }}</b><span>mechanics online</span></div>
+    <div><b>{{ k.rating or '—' }}★</b><span>average rating (target 4.5)</span></div>
+    <div><b>{{ k.arrive or '—' }} min</b><span>average arrival</span></div>
+    <div><b>{{ k.within30 or '—' }}%</b><span>reached within 30 min (target 80%)</span></div>
+    <div><b>{{ k.gross|taka }}</b><span>labour billed</span></div>
+    <div><b>{{ k.payout|taka }}</b><span>owed to mechanics (85%)</span></div>
+    <div><b>{{ k.mechmate|taka }}</b><span>Mechmate commission after promos</span></div>
+    <div><b>{{ k.passes }}</b><span>Rider Passes ({{ k.pass_rev|taka }})</span></div>
+    <div><b>{{ k.customers }}</b><span>customers</span></div>
+    <div><b>{{ by_area[0].area if by_area else '—' }}</b><span>busiest area</span></div>
+  </div>
+
+  <h2>Live jobs</h2>
+  <div class="tscroll"><table class="tbl">
+    <thead><tr><th>Job</th><th>Created</th><th>Customer</th><th>Problem</th><th>Area</th><th>Status</th><th>Mechanic</th><th>Action</th></tr></thead>
+    <tbody>
+    {% for j in live %}
+    <tr><td><a href="{{ url_for('job', code=j.code) }}">{{ j.code }}</a></td><td>{{ j.created_at|dt('%I:%M %p') }}</td><td>{{ j.name }}<br><small>{{ j.phone }}</small></td>
+      <td>{{ SVC[j.service][1] }} ({{ j.vehicle }})</td><td>{{ j.area }}</td><td><span class="pill {{ j.status }}">{{ STATUS_LABEL[j.status] }}</span></td><td>{{ j.mname or '—' }}</td>
+      <td class="acts">
+        {% if j.status in ('searching', 'assigned', 'on_the_way') %}
+        <form method="post" action="{{ url_for('ops_job', jid=j.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="assign">
+          <select name="mechanic_id">{% for m in mechs if m.verified and m.online and not m.busy and j.vehicle in m.vehicles %}<option value="{{ m.id }}">{{ m.name }} ({{ m.area }})</option>{% endfor %}</select>
+          <button class="btn sm">Assign</button></form>{% endif %}
+        <form method="post" action="{{ url_for('ops_job', jid=j.id) }}" onsubmit="return confirm('Cancel job {{ j.code }}?')"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="cancel"><button class="btn ghost sm">Cancel</button></form>
+      </td></tr>
+    {% else %}<tr><td colspan="8" class="muted">No live jobs. New bookings appear here.</td></tr>{% endfor %}
+    </tbody></table></div>
+
+  <div class="two">
+    <div class="card"><h3>Completed jobs by area</h3>
+      {% set mx = (by_area|map(attribute='n')|max) if by_area else 1 %}
+      {% for r in by_area %}<div class="bar"><span>{{ r.area }}</span><i style="width:{{ (100 * r.n / mx)|round }}%"></i><b>{{ r.n }}</b></div>{% endfor %}</div>
+    <div class="card"><h3>Completed jobs by problem</h3>
+      {% set mx2 = (by_svc|map(attribute='n')|max) if by_svc else 1 %}
+      {% for r in by_svc %}<div class="bar"><span>{{ SVC[r.service][1].split(' (')[0] }}</span><i style="width:{{ (100 * r.n / mx2)|round }}%"></i><b>{{ r.n }}</b></div>{% endfor %}</div>
+  </div>
+
+  <h2>Recent jobs</h2>
+  <div class="tscroll"><table class="tbl">
+    <thead><tr><th>Job</th><th>Created</th><th>Problem</th><th>Area</th><th>Status</th><th>Mechanic</th><th>Customer pays</th><th>Mechmate</th><th>Rating</th></tr></thead>
+    <tbody>{% for j in jobs %}<tr><td><a href="{{ url_for('job', code=j.code) }}">{{ j.code }}</a></td><td>{{ j.created_at|dt('%d %b, %I:%M %p') }}</td><td>{{ SVC[j.service][1] }}</td><td>{{ j.area }}</td>
+      <td><span class="pill {{ j.status }}">{{ STATUS_LABEL[j.status] }}</span></td><td>{{ j.mname or '—' }}</td><td>{{ money(j).customer|taka }}</td><td>{{ money(j).mechmate|taka }}</td><td>{{ j.rating or '—' }}</td></tr>{% endfor %}</tbody></table></div>
+
+  <h2 id="mechanics">Mechanics</h2>
+  <div class="tscroll"><table class="tbl">
+    <thead><tr><th>Name</th><th>Mobile</th><th>Area</th><th>Vehicles</th><th>Rating</th><th>Jobs</th><th>Status</th><th></th></tr></thead>
+    <tbody>{% for m in mechs %}<tr><td>{{ m.name }}</td><td>{{ m.phone }}</td><td>{{ m.area }}</td><td>{{ m.vehicles.replace(',', ', ') }}</td>
+      <td>{{ (m.rating_sum / m.rating_count)|round(1) if m.rating_count else '—' }}</td><td>{{ m.jobs_done }}</td>
+      <td>{% if not m.verified %}<span class="pill cancelled">Not verified</span>{% elif m.busy %}<span class="pill working">On a job</span>{% elif m.online %}<span class="pill done">Online</span>{% else %}<span class="pill">Offline</span>{% endif %}</td>
+      <td class="acts">
+        <form method="post" action="{{ url_for('ops_mechanic') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ m.id }}"><input type="hidden" name="action" value="verify"><button class="btn ghost sm">{{ 'Unverify' if m.verified else 'Verify' }}</button></form>
+        <form method="post" action="{{ url_for('ops_mechanic') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ m.id }}"><input type="hidden" name="action" value="online"><button class="btn ghost sm">{{ 'Set offline' if m.online else 'Set online' }}</button></form>
+      </td></tr>{% endfor %}</tbody></table></div>
+
+  <form class="card" method="post" action="{{ url_for('ops_mechanic') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="add">
+    <h3>Add a partner mechanic</h3>
+    <div class="row">
+      <label class="f">Name <input name="name" required maxlength="60"></label>
+      <label class="f">Mobile <input name="phone" required inputmode="numeric" placeholder="01XXXXXXXXX"></label>
+      <label class="f">Area <select name="area">{% for a in AREAS %}<option>{{ a }}</option>{% endfor %}</select></label>
+      <label class="f">Vehicles <select name="vehicles"><option value="bike,car">Bike and car</option><option value="bike">Bike only</option><option value="car">Car only</option></select></label>
+      <label class="f">PIN <input name="pin" required minlength="4" inputmode="numeric"></label>
+    </div>
+    <button class="btn">Add mechanic</button>
+    <p class="muted small">New mechanics start unverified and offline until their ID and record check are done.</p>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script>setTimeout(function () { if (!document.querySelector('input:focus, select:focus')) location.reload(); }, 20000);</script>{% endblock %}

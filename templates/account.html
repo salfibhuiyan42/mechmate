@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}My account · Mechmate{% endblock %}
+{% block body %}
+<section class="wrap">
+  <div class="job-head">
+    <div><div class="eyebrow">My account · {{ me.phone }}</div><h1>Hi, {{ me.name.split()[0] }}</h1></div>
+    <div class="row-btns">
+      <a class="btn" href="{{ url_for('book') }}">Get help</a>
+      <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm">Log out</button></form>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div><b>{{ done }}</b><span>repairs done</span></div>
+    <div><b>{{ spent|taka }}</b><span>total paid</span></div>
+    <div><b>{{ me.credit|taka }}</b><span>referral credit</span></div>
+    <div><b>{{ friends }}</b><span>friends referred</span></div>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <h3>Saved vehicle</h3>
+      {% if me.saved_vehicle %}
+      <p>{{ 'Motorcycle' if me.saved_vehicle == 'bike' else 'Car' }}, usually in {{ me.saved_area }}.</p>
+      <p class="muted small">The booking form starts with these, so you only pick the problem.</p>
+      {% else %}<p class="muted">Your vehicle and area are saved after your first booking.</p>{% endif %}
+    </div>
+    <div class="card">
+      <h3>Share and save ৳50</h3>
+      <p>Your referral code: <code class="big">{{ me.ref_code }}</code></p>
+      <p class="muted small">A friend saves ৳50 on their first job, and ৳50 is added to your credit for your next one.</p>
+    </div>
+  </div>
+
+  {% for p in passes %}
+  <div class="card passcard">
+    <div class="eyebrow">Rider Pass · {{ 'Motorcycle' if p.vehicle == 'bike' else 'Car' }}</div>
+    <h3>{{ p.free_left }} free jump-starts or flat repairs left · no night charge</h3>
+    <p class="muted">Valid until {{ p.expires_at|dt('%d %b %Y') }}</p>
+  </div>
+  {% else %}
+  <div class="card"><h3>No Rider Pass yet</h3><p class="muted">৳{{ PASS_PRICE.bike }} a year for a motorcycle, ৳{{ PASS_PRICE.car }} for a car.</p>
+    <a class="btn ghost sm" href="{{ url_for('rider_pass') }}">Get a Rider Pass</a></div>
+  {% endfor %}
+
+  <h2>My jobs</h2>
+  <div class="list">
+    {% for j in jobs %}
+    <div class="card row-link">
+      <a href="{{ url_for('job', code=j.code) }}" class="grow"><b>{{ SVC[j.service][1] }}</b> · {{ 'Motorcycle' if j.vehicle == 'bike' else 'Car' }}, {{ j.area }}<br>
+        <small class="muted">{{ j.created_at|dt }} · {{ j.code }}{% if j.status == 'done' %} · {{ money(j).customer|taka }}{% endif %}</small></a>
+      <span class="row-btns"><span class="pill {{ j.status }}">{{ STATUS_LABEL[j.status] }}</span>
+        {% if j.status in ('done', 'cancelled') %}<a class="btn ghost sm" href="{{ url_for('book', v=j.vehicle, s=j.service, a=j.area) }}">Book again</a>{% endif %}</span>
+    </div>
+    {% else %}
+    <div class="card"><p class="muted">No jobs yet. When something goes wrong on the road, we're one tap away.</p></div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

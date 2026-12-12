@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block bodyclass %}home{% endblock %}
+{% block body %}
+<section class="hero">
+  <div class="hero-text">
+    <div class="eyebrow">Roadside help · Fixed price · Dhaka</div>
+    <h1>Stuck on the road?<br><span>A mechanic comes to you.</span></h1>
+    <p class="lead">Puncture, flat battery, out of fuel: tell us what happened and where you are. You see the price before you book, and a verified mechanic usually arrives in about 30 minutes.</p>
+    <div class="cta">
+      <a class="btn lg" href="{{ url_for('book') }}">Get help now</a>
+      {% if WHATSAPP %}<a class="btn lg ghost" href="https://wa.me/{{ WHATSAPP }}?text=Help" target="_blank" rel="noopener">Book on WhatsApp</a>{% endif %}
+    </div>
+    <div class="trust">
+      <div><b>{{ online }}</b><span>mechanics online now</span></div>
+      <div><b>{{ stats.r or '4.7' }}★</b><span>average rating</span></div>
+      <div><b>7-day</b><span>warranty on every repair</span></div>
+    </div>
+  </div>
+  <div class="hero-img"><img src="{{ url_for('static', filename='img/puncture.jpg') }}" alt="A Mechmate mechanic fixing a motorcycle puncture at the roadside"></div>
+</section>
+
+<section class="credits">
+  <span class="cr-k">Created by MKT330 Group 6</span>
+  <span class="cr-n">{% for n in TEAM %}<b>{{ n }}</b>{% if not loop.last %}<i>·</i>{% endif %}{% endfor %}</span>
+</section>
+
+<section class="band">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div><i>1</i><h3>Tell us the problem</h3><p>Bike or car, what's wrong, and where you are. No app to download.</p></div>
+    <div><i>2</i><h3>See the price, then book</h3><p>Labour is fixed and shown up front. Travel up to 5 km is included.</p></div>
+    <div><i>3</i><h3>Track your mechanic</h3><p>See their name, rating and arrival time, then pay by cash, bKash or Nagad.</p></div>
+  </div>
+</section>
+
+<section class="wrap">
+  <div class="head-row"><h2>Price list</h2>
+    <div class="seg" role="tablist"><button class="on" data-v="bike">Motorcycle</button><button data-v="car">Car</button></div></div>
+  <p class="muted">Labour only, travel within 5 km included. Over 5 km ৳20/km. 10 pm–6 am ৳150 extra. Parts at cost, shown on your receipt.</p>
+  <div class="prices">
+    {% for code, name, bike, car, bn in SERVICES %}
+    <a class="price" href="{{ url_for('book', s=code) }}" data-bike="{{ bike or '' }}" data-car="{{ car or '' }}" data-code="{{ code }}">
+      <span class="pn">{{ name }}<small>{{ bn }}</small></span><b class="pv">{{ ('৳' ~ bike) if bike else 'Car only' }}</b></a>
+    {% endfor %}
+  </div>
+  <p class="muted small">Towing goes to a partner workshop at the partner's rate, quoted before they are sent (about ৳{{ TOW_APPROX.bike }} for a motorcycle, ৳{{ TOW_APPROX.car }} for a car).</p>
+</section>
+
+<section class="wrap two">
+  <div class="card feature">
+    <h3>First job? Use <code>MECH100</code></h3>
+    <p>Save ৳100 on your first repair. After that, share your referral code: you and your friend each save ৳50.</p>
+  </div>
+  <div class="card feature pass">
+    <h3>Rider Pass</h3>
+    <p>৳{{ PASS_PRICE.bike }} a year for a motorcycle, ৳{{ PASS_PRICE.car }} for a car: 2 free jump-starts or flat repairs and no night charge.</p>
+    <a class="btn" href="{{ url_for('rider_pass') }}">Get a Rider Pass</a>
+  </div>
+</section>
+
+<section class="wrap why">
+  <h2>Why riders trust Mechmate</h2>
+  <div class="grid3">
+    <div><h3>Verified mechanics</h3><p>Every mechanic's ID and record are checked, and you see their rating before they arrive.</p></div>
+    <div><h3>No surprises</h3><p>The price you're quoted is what you pay for labour. Parts are photographed and charged at cost.</p></div>
+    <div><h3>Fair to mechanics</h3><p>Mechanics keep 85% of the labour charge and are paid every Sunday by bKash.</p></div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.seg button').forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll('.seg button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    var v = b.dataset.v;
+    document.querySelectorAll('.price').forEach(function (p) {
+      var val = p.dataset[v];
+      p.querySelector('.pv').textContent = val ? '৳' + val : (v === 'bike' ? 'Car only' : 'Bike only');
+      p.classList.toggle('na', !val);
+      p.href = '/book?v=' + v + '&s=' + p.dataset.code;
+    });
+  };
+});
+</script>
+{% endblock %}
