@@ -16,14 +16,13 @@
   <a class="logo" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='logo.png') }}" alt="Mechmate"></a>
   <input type="checkbox" id="navt" class="navt"><label for="navt" class="burger" aria-label="Menu"><span></span><span></span><span></span></label>
   <nav>
-    <a href="{{ url_for('book') }}" class="{{ 'on' if request.endpoint == 'book' }}">Get help</a>
     <a href="{{ url_for('track') }}" class="{{ 'on' if request.endpoint in ('track', 'job') }}">Track a job</a>
     <a href="{{ url_for('rider_pass') }}" class="{{ 'on' if request.endpoint == 'rider_pass' }}">Rider Pass</a>
-    <a href="{{ url_for('mech_home') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('mech') }}">For mechanics</a>
+    <a href="{{ url_for('mech_home') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('mech') }}">Mechanic portal</a>
     <a href="{{ url_for('ops') }}" class="{{ 'on' if request.endpoint and request.endpoint.startswith('ops') }}">Ops</a>
     {% if me %}<a href="{{ url_for('account') }}" class="{{ 'on' if request.endpoint == 'account' }}">My account</a>
     {% else %}<a href="{{ url_for('login') }}" class="{{ 'on' if request.endpoint in ('login', 'signup') }}">Log in</a>{% endif %}
-    <a href="{{ url_for('book') }}" class="btn sm">Book now</a>
+    <a href="{{ url_for('book') }}" class="btn sm {{ 'on' if request.endpoint == 'book' }}">Book a Mechanic</a>
   </nav>
 </header>
 <main>

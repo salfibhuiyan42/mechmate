@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Get help · Mechmate{% endblock %}
+{% block title %}Book a Mechanic · Mechmate{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 {% endblock %}
@@ -8,7 +8,7 @@
   <input type="hidden" name="csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="lat" id="lat"><input type="hidden" name="lng" id="lng">
   <div class="book-main">
-    <h1>Get help</h1>
+    <h1>Book a Mechanic</h1>
 
     <fieldset><legend><i>1</i> Your vehicle</legend>
       <div class="choice two">
