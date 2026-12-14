@@ -101,8 +101,8 @@
   function ping() {
     if (!ready()) return;
     var t = ctx.currentTime + 0.02;
-    for (var r = 0; r < 2; r++) {            // two soft "ding-ding" pings
-      tone(988, t + r * 0.7, 0.35, 0.35); tone(1319, t + r * 0.7 + 0.16, 0.55, 0.3);
+    for (var r = 0; r < 5; r++) {            // five soft "ding-ding" pings
+      tone(988, t + r * 0.6, 0.35, 0.35); tone(1319, t + r * 0.6 + 0.16, 0.5, 0.3);
     }
   }
   function alertNew(n) {
