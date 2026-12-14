@@ -9,6 +9,7 @@ Rules follow the e-business plan: price list, ৳20/km beyond 5 km, ৳150 night
 import math
 import os
 import random
+import re
 import secrets
 import sqlite3
 import string
@@ -20,6 +21,10 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DB_PATH", os.path.join(BASE, "data", "mechmate.db"))
+# On Render, set DATABASE_URL to the Neon (Postgres) connection string so data survives deploys and restarts.
+# Without it the app uses the local SQLite file above.
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip().replace("postgres://", "postgresql://", 1)
+PG = DATABASE_URL.startswith("postgresql://")
 OPS_PASSWORD = os.environ.get("OPS_PASSWORD", "mechmate-ops")
 WHATSAPP = os.environ.get("MECHMATE_WHATSAPP", "")          # e.g. 8801XXXXXXXXX; button hidden when empty
 DHAKA = timezone(timedelta(hours=6))                         # Bangladesh has no daylight saving
@@ -119,12 +124,62 @@ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 """
 
 
+_pool = None
+
+
+class PGCursor:
+    def __init__(self, cur, lastrowid):
+        self.cur, self.lastrowid, self.rowcount = cur, lastrowid, cur.rowcount
+
+    def fetchall(self):
+        return self.cur.fetchall() if self.cur.description else []
+
+
+class PGConn:
+    """Gives a Postgres connection the small part of the sqlite3 interface this app uses (? placeholders, lastrowid)."""
+    RETURNS_ID = re.compile(r"^\s*INSERT INTO (jobs|passes|mechanics)\b", re.I)
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def execute(self, sql, args=()):
+        sql = sql.replace("%", "%%").replace("?", "%s")
+        returning = bool(self.RETURNS_ID.match(sql)) and "RETURNING" not in sql.upper()
+        if returning:
+            sql += " RETURNING id"
+        cur = self.conn.execute(sql, tuple(args))
+        return PGCursor(cur, (cur.fetchone() or {}).get("id") if returning else None)
+
+    def executescript(self, script):
+        self.conn.execute(script)
+
+    def commit(self):
+        pass                                     # autocommit: every statement is saved at once
+
+    def close(self):
+        _pool.putconn(self.conn)
+
+
+def _pg_row(cursor):
+    from decimal import Decimal
+    names = [c.name for c in cursor.description] if cursor.description else []
+    return lambda values: {k: float(v) if isinstance(v, Decimal) else v for k, v in zip(names, values)}
+
+
 def db():
+    global _pool
     if "db" not in g:
-        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-        g.db = sqlite3.connect(DB_PATH, timeout=10)
-        g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys = ON")
+        if PG:
+            if _pool is None:
+                from psycopg_pool import ConnectionPool
+                _pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=6, check=ConnectionPool.check_connection,
+                                       kwargs={"autocommit": True, "row_factory": _pg_row}, open=True)
+            g.db = PGConn(_pool.getconn())
+        else:
+            os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+            g.db = sqlite3.connect(DB_PATH, timeout=10)
+            g.db.row_factory = sqlite3.Row
+            g.db.execute("PRAGMA foreign_keys = ON")
     return g.db
 
 
@@ -172,8 +227,9 @@ TEAM_MECHS = [  # Group 6 members, added on every start if missing (PIN 1234)
 def init_db():
     with app.app_context():
         d = db()
-        d.executescript(SCHEMA)
-        cols = {r["name"] for r in q("PRAGMA table_info(customers)")}
+        d.executescript(SCHEMA.replace("id INTEGER PRIMARY KEY", "id SERIAL PRIMARY KEY").replace(" REAL", " DOUBLE PRECISION") if PG else SCHEMA)
+        cols = ({r["column_name"] for r in q("SELECT column_name FROM information_schema.columns WHERE table_name='customers'")} if PG
+                else {r["name"] for r in q("PRAGMA table_info(customers)")})
         for col, typ in (("password_hash", "TEXT"), ("saved_vehicle", "TEXT"), ("saved_area", "TEXT")):
             if col not in cols:
                 ex(f"ALTER TABLE customers ADD COLUMN {col} {typ}")
@@ -190,8 +246,8 @@ def init_db():
         team_pin = generate_password_hash("1234")
         for k, (name, phone, area) in enumerate(TEAM_MECHS):
             la, lo, _ = AREAS[area]
-            ex("INSERT OR IGNORE INTO mechanics (name, phone, pin_hash, area, vehicles, lat, lng, verified, online, rating_sum, rating_count, jobs_done, joined_at)"
-               " VALUES (?,?,?,?,?,?,?,1,1,0,0,0,?)",
+            ex("INSERT INTO mechanics (name, phone, pin_hash, area, vehicles, lat, lng, verified, online, rating_sum, rating_count, jobs_done, joined_at)"
+               " VALUES (?,?,?,?,?,?,?,1,1,0,0,0,?) ON CONFLICT (phone) DO NOTHING",
                (name, phone, team_pin, area, "bike,car", la + 0.004 * (k - 1.5), lo - 0.003 * (k - 1.5), iso(now() - timedelta(days=30))))
         if setting("autopilot") is None:
             ex("INSERT INTO settings VALUES ('autopilot', '1')")
@@ -416,9 +472,9 @@ def finish(job_id):
     # the mechanic is now where the job was, so the next nearest mechanic is someone else
     ex("UPDATE mechanics SET jobs_done = jobs_done + 1, lat=?, lng=? WHERE id=?", (j["lat"], j["lng"], j["mechanic_id"]))
     if j["pass_id"]:
-        ex("UPDATE passes SET free_left = MAX(0, free_left - 1) WHERE id=?", (j["pass_id"],))
+        ex("UPDATE passes SET free_left = CASE WHEN free_left > 1 THEN free_left - 1 ELSE 0 END WHERE id=?", (j["pass_id"],))
     if j["discount_note"] == "Referral credit applied":
-        ex("UPDATE customers SET credit = MAX(0, credit - ?) WHERE phone=?", (j["discount"], j["phone"]))
+        ex("UPDATE customers SET credit = CASE WHEN credit > ? THEN credit - ? ELSE 0 END WHERE phone=?", (j["discount"], j["discount"], j["phone"]))
     c = q("SELECT * FROM customers WHERE phone=?", (j["phone"],), one=True)
     if c and c["referred_by"] and q("SELECT COUNT(*) n FROM jobs WHERE phone=? AND status='done'", (j["phone"],), one=True)["n"] == 1:
         ex("UPDATE customers SET credit = credit + 50 WHERE ref_code=?", (c["referred_by"],))   # the friend who referred also saves ৳50
@@ -730,7 +786,7 @@ def mech_request(jid, action):
         else:
             flash("Another mechanic accepted this job first.", "error")
     elif action == "skip" and j["status"] == "searching":
-        ex("UPDATE jobs SET declined = declined || ? || ',' WHERE id=?", (str(m["id"]), jid))
+        ex("UPDATE jobs SET declined = declined || CAST(? AS TEXT) || ',' WHERE id=?", (str(m["id"]), jid))
     return redirect(url_for("mech_home"))
 
 
@@ -749,7 +805,7 @@ def mech_action(jid, action):
     moves = {"accept": ("assigned", "on_the_way", "accepted_at"), "arrive": ("on_the_way", "arrived", "arrived_at"),
              "start": ("arrived", "working", "started_at"), "finish": ("working", "done", "done_at")}
     if action == "decline" and j["status"] == "assigned":
-        ex("UPDATE jobs SET declined = declined || ? || ',', manual=1 WHERE id=?", (str(session["mech_id"]), jid))
+        ex("UPDATE jobs SET declined = declined || CAST(? AS TEXT) || ',', manual=1 WHERE id=?", (str(session["mech_id"]), jid))
         dispatch(jid)
         flash("Job passed to the next nearest mechanic.", "ok")
     elif action in moves and j["status"] == moves[action][0]:
@@ -863,7 +919,7 @@ def ops_mechanic():
 @app.route("/admin/autopilot", methods=["POST"])
 @ops_required
 def ops_autopilot():
-    ex("INSERT OR REPLACE INTO settings VALUES ('autopilot', ?)", ("0" if setting("autopilot") == "1" else "1",))
+    ex("INSERT INTO settings (key, value) VALUES ('autopilot', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", ("0" if setting("autopilot") == "1" else "1",))
     return redirect(url_for("ops"))
 
 

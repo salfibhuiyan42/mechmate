@@ -13,3 +13,5 @@ services:
         generateValue: true
       - key: OPS_PASSWORD
         generateValue: true
+      - key: DATABASE_URL     # Neon connection string; set it in the Render dashboard
+        sync: false

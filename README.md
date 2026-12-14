@@ -22,8 +22,8 @@ mechanic is sent. This is a demo: no real payments are taken and the mechanics a
 - **Rider Pass** (`/pass`): ৳499 a year for a motorcycle or ৳999 for a car. It gives 2 free jump-starts or flat repairs and removes the night charge.
 - **Mechanics** (`/mechanic`):
   - go online or offline;
-  - a new booking shows on every free, online mechanic's screen with a 60-second countdown; they can Accept or Skip, and the first to accept gets the job;
-  - if nobody accepts within 60 seconds, the nearest free mechanic is assigned automatically, and in demo mode autopilot then completes the job;
+  - a new booking shows on every mechanic's screen at the same time with a 3-minute countdown; they can Accept or Skip, and the first to accept gets the job;
+  - if nobody accepts within 3 minutes, the nearest free mechanic is assigned automatically, and in demo mode autopilot then completes the job;
   - a job accepted by hand never moves by itself: the mechanic taps I've arrived, Start repair, then **Service done** (with the parts cost);
   - see their 85% earnings for the week.
   - Demo logins are 01700000001 to 01700000012, PIN 1234.
@@ -51,3 +51,7 @@ Set `MECHMATE_WHATSAPP` (for example `8801XXXXXXXXX`) to show a "Book on WhatsAp
 Two limits of the free plan:
 - The SQLite database lives on the instance's disk, so it resets to the demo data whenever the service restarts or is redeployed.
 - A free Render service sleeps after 15 minutes without traffic. An UptimeRobot HTTP monitor on `/healthz` every 5 minutes keeps it awake.
+
+## Data storage
+
+Set `DATABASE_URL` (a Neon / Postgres connection string) in Render's Environment settings so mechanics, bookings and customers survive deploys and restarts. Without it the app uses a local SQLite file, which Render's free plan wipes on every deploy.
