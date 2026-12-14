@@ -8,6 +8,7 @@
     <div class="row-btns">
       <form method="post" action="{{ url_for('mech_online') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
         <button class="btn {{ '' if m.online else 'ghost' }}">{{ '● Online' if m.online else '○ Offline' }}</button></form>
+      <button type="button" class="btn ghost sm" id="alertBtn" aria-pressed="false">🔕 Turn on alerts</button>
       <form method="post" action="{{ url_for('mech_logout') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn ghost sm">Log out</button></form>
     </div>
   </div>
@@ -22,7 +23,7 @@
   {% if not current %}
   <h2>New requests {% if offers %}<span class="pill searching">{{ offers|length }} waiting</span>{% endif %}</h2>
   {% for km, left, j in offers %}
-  <div class="card jobcard offer">
+  <div class="card jobcard offer" data-offer="{{ j.id }}">
     <div class="job-head"><div>
       <span class="pill searching">Needs a mechanic · <b class="cd" data-left="{{ left }}">{{ left }}</b>s left</span>
       <h3>{{ SVC[j.service][1] }} · {{ 'Motorcycle' if j.vehicle == 'bike' else 'Car' }}</h3>
@@ -77,16 +78,83 @@
 {% endblock %}
 {% block scripts %}<script>
 (function () {
+  // ---- new-request alert: ping sound, vibration and a flashing tab title ----
+  var ctx = null, on = localStorage.getItem('mm_alerts') !== 'off', baseTitle = document.title, flash = null;
+  var btn = document.getElementById('alertBtn');
+  function unlock() {
+    if (!on) return;
+    try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
+    paint();
+  }
+  function ready() { return on && ctx && ctx.state === 'running'; }
+  function paint() {
+    if (!btn) return;
+    btn.textContent = !on ? '🔕 Alerts off' : (ready() ? '🔔 Alerts on' : '🔔 Tap to allow sound');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  function tone(f, t0, len, vol) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(f, t0);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+    o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + len + 0.05);
+  }
+  function ping() {
+    if (!ready()) return;
+    var t = ctx.currentTime + 0.02;
+    for (var r = 0; r < 2; r++) {            // two soft "ding-ding" pings
+      tone(988, t + r * 0.7, 0.35, 0.35); tone(1319, t + r * 0.7 + 0.16, 0.55, 0.3);
+    }
+  }
+  function alertNew(n) {
+    if (!on) return;
+    ping();
+    try { if (navigator.vibrate) navigator.vibrate([250, 120, 250, 120, 400]); } catch (e) {}
+    clearInterval(flash); var k = 0;
+    flash = setInterval(function () { document.title = (k++ % 2) ? baseTitle : '🔔 ' + n + ' new request' + (n > 1 ? 's' : '') + '!'; if (k > 20) { clearInterval(flash); document.title = baseTitle; } }, 800);
+  }
+  if (btn) btn.addEventListener('click', function () {
+    if (on && ready()) { on = false; localStorage.setItem('mm_alerts', 'off'); }
+    else { on = true; localStorage.setItem('mm_alerts', 'on'); unlock(); ping(); try { navigator.vibrate && navigator.vibrate(200); } catch (e) {} }
+    paint();
+  });
+  ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, unlock, { passive: true }); });
+  unlock(); paint();
+
+  // offers already announced in this tab, so a refresh does not ping again
+  function ids() { return Array.prototype.map.call(document.querySelectorAll('[data-offer]'), function (e) { return e.dataset.offer; }); }
+  var seen = JSON.parse(sessionStorage.getItem('mm_seen') || '[]');
+  function check() {
+    var now = ids(), fresh = now.filter(function (i) { return seen.indexOf(i) < 0; });
+    seen = now; sessionStorage.setItem('mm_seen', JSON.stringify(seen));
+    if (fresh.length) alertNew(fresh.length);
+  }
+  check();
+
   // countdowns on open requests
   setInterval(function () {
     document.querySelectorAll('.cd').forEach(function (e) { var n = Math.max(0, (+e.dataset.left) - 1); e.dataset.left = n; e.textContent = n; });
   }, 1000);
-  // reload when a new request arrives, one is taken, or my job changes
-  var key = null;
+
+  // when requests or my job change, swap in the new page content without a full reload (keeps sound allowed)
+  var key = null, busy = false;
+  function refresh() {
+    busy = true;
+    fetch(location.href, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (h) {
+      var doc = new DOMParser().parseFromString(h, 'text/html'), nw = doc.querySelector('section.wrap[data-poll]'), old = document.querySelector('section.wrap[data-poll]');
+      if (!nw || !old) { location.reload(); return; }
+      old.innerHTML = nw.innerHTML; btn = document.getElementById('alertBtn');
+      if (btn) btn.addEventListener('click', function () {
+        if (on && ready()) { on = false; localStorage.setItem('mm_alerts', 'off'); }
+        else { on = true; localStorage.setItem('mm_alerts', 'on'); unlock(); ping(); }
+        paint();
+      });
+      paint(); check();
+    }).catch(function () { location.reload(); }).then(function () { busy = false; });
+  }
   function poll() {
     fetch('{{ url_for("mech_feed") }}', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       if (key === null) key = d.key;
-      else if (d.key !== key && !document.querySelector('input:focus')) location.reload();
+      else if (d.key !== key && !busy && !document.querySelector('input:focus')) { key = d.key; refresh(); }
     }).catch(function () {});
   }
   poll(); setInterval(poll, 3000);
