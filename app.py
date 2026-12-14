@@ -163,6 +163,10 @@ MECH_SEED = [  # fictional demo mechanics
     ("Babul Akter", "01700000007", "Uttara"), ("Nasir Ahmed", "01700000008", "Uttara"), ("Mizanur Rahman", "01700000009", "Mohammadpur"),
     ("Habib Sarker", "01700000010", "Mohammadpur"), ("Faruk Hasan", "01700000011", "Mohammadpur"), ("Tanvir Khan", "01700000012", "Mohammadpur"),
 ]
+TEAM_MECHS = [  # Group 6 members, added on every start if missing (PIN 1234)
+    ("S.A.M Shanjida Alam Neela", "01911753270", "Uttara"), ("Nelom Sarker", "01742382273", "Mirpur"),
+    ("MM Ibnul Amin", "01679709819", "Mohammadpur"), ("Sadia Sabrin", "01776790096", "Mirpur"),
+]
 
 
 def init_db():
@@ -183,6 +187,12 @@ def init_db():
                    (name, phone, pin, area, "bike" if k % 4 == 3 else "bike,car", la + rnd.uniform(-0.012, 0.012), lo + rnd.uniform(-0.012, 0.012),
                     1, 1, 0, 0, 0, iso(now() - timedelta(days=40 + k))))
             seed_history(rnd)
+        team_pin = generate_password_hash("1234")
+        for k, (name, phone, area) in enumerate(TEAM_MECHS):
+            la, lo, _ = AREAS[area]
+            ex("INSERT OR IGNORE INTO mechanics (name, phone, pin_hash, area, vehicles, lat, lng, verified, online, rating_sum, rating_count, jobs_done, joined_at)"
+               " VALUES (?,?,?,?,?,?,?,1,1,0,0,0,?)",
+               (name, phone, team_pin, area, "bike,car", la + 0.004 * (k - 1.5), lo - 0.003 * (k - 1.5), iso(now() - timedelta(days=30))))
         if setting("autopilot") is None:
             ex("INSERT INTO settings VALUES ('autopilot', '1')")
 
