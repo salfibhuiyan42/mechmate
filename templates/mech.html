@@ -20,7 +20,6 @@
     <div><b>{{ m.jobs_done }}</b><span>jobs done</span></div>
   </div>
 
-  {% if not current %}
   <h2>New requests {% if offers %}<span class="pill searching">{{ offers|length }} waiting</span>{% endif %}</h2>
   {% for km, left, j in offers %}
   <div class="card jobcard offer" data-offer="{{ j.id }}">
@@ -36,9 +35,8 @@
     </div>
   </div>
   {% else %}
-  <div class="card"><p class="muted">{% if not m.verified %}Your account is waiting for verification. Jobs appear here once Mechmate has checked your ID.{% elif not m.online %}You are offline. Go online to see new requests.{% else %}No requests right now. New ones appear here the moment a customer books; the first mechanic to accept gets the job. If nobody accepts within {{ OPEN_SECONDS }} seconds, Mechmate gives it to the nearest free mechanic.{% endif %}</p></div>
+  <div class="card"><p class="muted">No requests right now. Every mechanic sees a new request the moment a customer books; the first to tap Accept gets the job. If nobody accepts within {{ OPEN_SECONDS // 60 }} minutes, Mechmate gives it to the nearest free mechanic.</p></div>
   {% endfor %}
-  {% endif %}
 
   <h2>Current job</h2>
   {% for j in current %}

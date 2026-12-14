@@ -354,7 +354,7 @@ def dispatch(job_id):
     return m
 
 
-OPEN_SECONDS = 60     # a new request is shown to every free mechanic for this long before it is auto-assigned
+OPEN_SECONDS = 180    # a new request is shown to every mechanic, all at once, for this long before it is auto-assigned
 
 
 def open_left(j):
@@ -363,15 +363,11 @@ def open_left(j):
 
 
 def open_requests(m):
-    """Open requests this mechanic can accept: every request still waiting, nearest first."""
-    if not (m["verified"] and m["online"]):
-        return []
-    if q("SELECT 1 FROM jobs WHERE mechanic_id=? AND status IN ('assigned','on_the_way','arrived','working')", (m["id"],), one=True):
-        return []
+    """Every request still waiting, shown to every mechanic at the same time (no priority), nearest first."""
     out = []
     for j in q("SELECT * FROM jobs WHERE status='searching' AND mechanic_id IS NULL ORDER BY id"):
         j = autopilot(j)
-        if j["status"] != "searching" or str(m["id"]) in j["declined"].split(",") or j["vehicle"] not in m["vehicles"].split(","):
+        if j["status"] != "searching" or str(m["id"]) in j["declined"].split(","):
             continue
         out.append((round(km_between((j["lat"], j["lng"]), (m["lat"], m["lng"])), 1), open_left(j), j))
     return sorted(out, key=lambda x: x[0])
@@ -697,7 +693,7 @@ def mech_home():
     week_start = (now() - timedelta(days=(now().weekday() + 1) % 7)).replace(hour=0, minute=0, second=0)   # weeks run to Sunday payday
     week = [j for j in q("SELECT * FROM jobs WHERE mechanic_id=? AND status='done'", (m["id"],)) if parse(j["done_at"]) >= week_start]
     earn = sum(money(j)["mechanic"] for j in week)
-    offers = [] if current else open_requests(m)
+    offers = open_requests(m)
     return render_template("mech.html", m=m, current=current, history=history, week=len(week), earn=earn, money=money, SVC=SVC,
                            offers=offers, OPEN_SECONDS=OPEN_SECONDS)
 
@@ -711,7 +707,7 @@ def mech_feed():
     for j in mine:
         autopilot(q("SELECT * FROM jobs WHERE id=?", (j["id"],), one=True))
     mine = q("SELECT id, status FROM jobs WHERE mechanic_id=? AND status IN ('assigned','on_the_way','arrived','working')", (m["id"],))
-    offers = [] if mine else open_requests(m)
+    offers = open_requests(m)
     key = ",".join(f"{j['id']}:{j['status']}" for j in mine) + "|" + ",".join(str(j["id"]) for _, _, j in offers)
     return jsonify({"key": key, "offers": len(offers)})
 
@@ -722,9 +718,10 @@ def mech_request(jid, action):
     m = q("SELECT * FROM mechanics WHERE id=?", (session["mech_id"],), one=True)
     j = q("SELECT * FROM jobs WHERE id=?", (jid,), one=True) or abort(404)
     if action == "accept":
-        if not (m["verified"] and m["online"]):
-            flash("Go online (and be verified) to accept jobs.", "error")
-        elif q("SELECT 1 FROM jobs WHERE mechanic_id=? AND status IN ('assigned','on_the_way','arrived','working')", (m["id"],), one=True):
+        if not m["online"]:
+            ex("UPDATE mechanics SET online=1 WHERE id=?", (m["id"],))   # accepting a job puts the mechanic online
+            m = q("SELECT * FROM mechanics WHERE id=?", (m["id"],), one=True)
+        if q("SELECT 1 FROM jobs WHERE mechanic_id=? AND status IN ('assigned','on_the_way','arrived','working')", (m["id"],), one=True):
             flash("Finish your current job first.", "error")
         elif j["vehicle"] not in m["vehicles"].split(","):
             flash("This job is for a vehicle you don't service.", "error")
@@ -851,9 +848,9 @@ def ops_mechanic():
             flash("A mechanic with that number already exists.", "error")
         else:
             la, lo, _ = AREAS[f["area"]]
-            ex("INSERT INTO mechanics (name, phone, pin_hash, area, vehicles, lat, lng, verified, online, joined_at) VALUES (?,?,?,?,?,?,?,0,0,?)",
+            ex("INSERT INTO mechanics (name, phone, pin_hash, area, vehicles, lat, lng, verified, online, joined_at) VALUES (?,?,?,?,?,?,?,1,1,?)",
                (f["name"].strip()[:60], phone, generate_password_hash(f["pin"]), f["area"], f.get("vehicles", "bike,car"), la, lo, iso(now())))
-            flash("Mechanic added. Verify their ID and record check, then mark them verified.", "ok")
+            flash("Mechanic added. They can log in now and will see every new request.", "ok")
     else:
         mid = f.get("id", type=int)
         if f.get("action") == "verify":
