@@ -1,6 +1,6 @@
 """Mechmate: roadside mechanic marketplace for Dhaka (MKT330 Group 6 demo app).
 
-Riders book a mechanic at a fixed, shown-up-front price; the nearest verified mechanic is dispatched;
+Riders book a mechanic at a low price, shown up front; the nearest verified mechanic is dispatched;
 the rider tracks the job, gets a digital receipt with a 7-day warranty and rates the mechanic.
 Mechanics accept and update jobs; the operations team watches everything from /ops.
 Rules follow the e-business plan: price list, ৳20/km beyond 5 km, ৳150 night charge (10 pm–6 am),

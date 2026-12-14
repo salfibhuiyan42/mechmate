@@ -1,7 +1,7 @@
 # Mechmate
 
 Roadside mechanic marketplace for Dhaka, built from the MKT330 (Group 6, North South University) e-business plan.
-A rider tells Mechmate what's wrong and where they are, sees a fixed price before booking, and the nearest verified
+A rider tells Mechmate what's wrong and where they are, sees a low price before booking, and the nearest verified
 mechanic is sent. This is a demo: no real payments are taken and the mechanics are fictional.
 
 ## What it does
