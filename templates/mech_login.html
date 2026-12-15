@@ -8,6 +8,7 @@
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <label class="f">Mobile <input name="phone" required inputmode="numeric" placeholder="01XXXXXXXXX" autocomplete="username"></label>
     <label class="f">PIN <input name="pin" type="password" required inputmode="numeric" autocomplete="current-password"></label>
+    {{ turnstile() }}
     <button class="btn">Log in</button>
     <p class="muted small">Demo mechanics: 01700000001 to 01700000012, PIN 1234.</p>
   </form>

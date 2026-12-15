@@ -9,6 +9,7 @@
     <label class="f">Name <input name="name" required maxlength="60" autocomplete="name"></label>
     <label class="f">Mobile <input name="phone" required inputmode="numeric" placeholder="01XXXXXXXXX" autocomplete="tel"></label>
     <label class="f">Password <input name="password" type="password" required minlength="6" autocomplete="new-password"></label>
+    {{ turnstile() }}
     <button class="btn lg block">Create account</button>
     <p class="muted small">Booked with us before as a guest? Use the same mobile number and your past jobs will appear in your account. In the live service the number is confirmed with an SMS code.</p>
   </form>

@@ -27,6 +27,7 @@
       <label class="f">Vehicle <select name="vehicle"><option value="bike">Motorcycle · ৳{{ PASS_PRICE.bike }}</option><option value="car">Car · ৳{{ PASS_PRICE.car }}</option></select></label>
       <label class="f">Pay with <select name="pay"><option>bKash</option><option>Nagad</option><option>Bangla QR</option></select></label>
     </div>
+    {{ turnstile() }}
     <button class="btn lg">Get my Rider Pass</button>
     <p class="muted small">Demo: no money is taken. In the live service this step opens bKash or Nagad.</p>
   </form>

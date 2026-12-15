@@ -13,9 +13,13 @@ import re
 import secrets
 import sqlite3
 import string
+import json
+import urllib.parse
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
+from markupsafe import Markup
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -27,6 +31,12 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "").strip().replace("postgres://",
 PG = DATABASE_URL.startswith("postgresql://")
 OPS_PASSWORD = os.environ.get("OPS_PASSWORD", "mechmate-ops")
 WHATSAPP = os.environ.get("MECHMATE_WHATSAPP", "")          # e.g. 8801XXXXXXXXX; button hidden when empty
+# Cloudflare Turnstile ("I'm not a robot" check) on the booking, Rider Pass, sign-up and login forms.
+# Set both keys in Render; with either one missing the check is switched off.
+TURNSTILE_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "").strip()
+TURNSTILE_SECRET = os.environ.get("TURNSTILE_SECRET", "").strip()
+TURNSTILE_ON = bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET)
+TURNSTILE_ENDPOINTS = {"book", "rider_pass", "signup", "login", "mech_login", "ops_login"}
 DHAKA = timezone(timedelta(hours=6))                         # Bangladesh has no daylight saving
 
 app = Flask(__name__)
@@ -308,6 +318,38 @@ def check_csrf():
     if request.method == "POST" and not request.path.startswith("/api/"):
         if request.form.get("csrf") != session.get("csrf"):
             abort(400, "Form expired. Please go back and try again.")
+
+
+def turnstile_widget():
+    if not TURNSTILE_ON:
+        return ""
+    return Markup('<div class="cf-turnstile" data-sitekey="%s" data-theme="light" data-size="flexible"></div>'
+                  '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
+                  % Markup.escape(TURNSTILE_SITE_KEY))
+
+
+app.jinja_env.globals["turnstile"] = turnstile_widget
+
+
+def turnstile_passed():
+    token = request.form.get("cf-turnstile-response", "")
+    if not token:
+        return False
+    data = urllib.parse.urlencode({"secret": TURNSTILE_SECRET, "response": token,
+                                   "remoteip": request.headers.get("CF-Connecting-IP") or request.remote_addr or ""}).encode()
+    try:
+        with urllib.request.urlopen("https://challenges.cloudflare.com/turnstile/v0/siteverify", data, timeout=8) as r:
+            return bool(json.load(r).get("success"))
+    except Exception as e:      # Cloudflare unreachable: let the person through rather than block every booking
+        app.logger.warning("Turnstile check skipped: %s", e)
+        return True
+
+
+@app.before_request
+def check_turnstile():
+    if TURNSTILE_ON and request.method == "POST" and request.endpoint in TURNSTILE_ENDPOINTS and not turnstile_passed():
+        flash("Please complete the security check (the Cloudflare box) and try again.", "error")
+        return redirect(request.full_path if request.query_string else request.path)
 
 
 def clean_phone(p):

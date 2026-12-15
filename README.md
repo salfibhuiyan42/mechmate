@@ -52,6 +52,12 @@ Two limits of the free plan:
 - The SQLite database lives on the instance's disk, so it resets to the demo data whenever the service restarts or is redeployed.
 - A free Render service sleeps after 15 minutes without traffic. An UptimeRobot HTTP monitor on `/healthz` every 5 minutes keeps it awake.
 
+## Bot protection (Cloudflare Turnstile)
+
+The booking, Rider Pass, sign-up, customer login, mechanic login and admin login forms show Cloudflare's Turnstile check when
+`TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` are set (Cloudflare dashboard → Turnstile → Add widget, hostname `mechmatebd.onrender.com`).
+The server checks every token with Cloudflare before it accepts the form. Without the two keys the check is off.
+
 ## Data storage
 
 Set `DATABASE_URL` (a Neon / Postgres connection string) in Render's Environment settings so mechanics, bookings and customers survive deploys and restarts. Without it the app uses a local SQLite file, which Render's free plan wipes on every deploy.

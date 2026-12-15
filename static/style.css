@@ -220,3 +220,5 @@ textarea { margin-bottom: 10px; }
 @media (min-width: 980px) { .credits { margin: 10px auto 0; width: calc(100% - 56px); } }
 .card.mini { padding: 12px 14px; margin-bottom: 12px; font-size: 15px; background: var(--pale); box-shadow: none; }
 .row-link .grow { flex: 1; min-width: 0; text-decoration: none; color: var(--ink); }
+
+.cf-turnstile { margin: 12px 0; min-height: 65px }
